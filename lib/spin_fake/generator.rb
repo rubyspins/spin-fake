@@ -182,11 +182,23 @@ module SpinFake
     end
 
     def sanitize_local(text)
-      cleaned = text.to_s.downcase.gsub(/[^a-z0-9._-]+/, ".").gsub(/\A\.+|\.+\z/, "") # strict: allow accepts String
-      raise ArgumentError, "name must contain at least one letter or digit" if cleaned.empty?
+      out = +""
+      dot = false
+      text.to_s.downcase.each_byte do |byte| # strict: allow accepts String
+        if safe_local_byte?(byte)
+          out << "." if dot && !out.empty?
+          dot = false
+          out << byte
+        else
+          dot = true
+        end
+      end
+      raise ArgumentError, "name must contain at least one letter or digit" if out.empty?
 
-      cleaned
+      out
     end
+
+    def safe_local_byte?(byte) = (byte >= 97 && byte <= 122) || (byte >= 48 && byte <= 57) || byte == 95 || byte == 45
 
     def normalize_path(path)
       str = path.to_s # strict: allow accepts String
