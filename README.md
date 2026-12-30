@@ -1,126 +1,51 @@
-# spin-fake
+# SpinFake
 
-A minimal, dependency-free Ruby gem template that works on **CRuby** (via RubyGems and Bundler) and **Spinel** (via `spin` packages and native AOT compilation) from day one.
+Generate deterministic synthetic test data (names, emails, URLs, text, UUIDs, numbers, and dates) — a CRuby and [Spinel](https://github.com/rubyspins/spinel) replacement for `faker` with compiled-in wordlists and zero runtime dependencies.
 
-Built on top of upstream Spinel's library workflow (`spin new mylib --lib`) with RubyGems packaging, dual-spelling `Bundler.require` support, single-initialization checks, and cross-runtime parity verification.
+```ruby
+# Gemfile: gem "spin-fake"
+require "spin_fake"
 
-## Quick start
+fake = SpinFake.new(seed: 1234)
+fake.name          # => "Daniel Carter"
+fake.first_name    # => "Haruto"
+fake.email         # => "alice.okafor@example.org"
+fake.username      # => "amina_diaz_0"
+fake.url           # => "https://example.org/guides/winter-brook"
+fake.sentence      # => "Hollow mist rises over the northern trail."
+fake.paragraph(sentences: 3)
+fake.uuid          # => "9f712f23-56ea-425b-afb6-7b3b56130d60"
+fake.date(from: Date.new(2025, 1, 1), to: Date.new(2026, 12, 31))
+fake.integer(1..100)
+fake.sample(%w[draft published archived])
+fake.unique(:email) { fake.email }
 
-### Option A: Create a sibling gem locally
-
-```sh
-./bin/new-gem spin-slug          # Ruby Spins family name
-# or any independent name:
-./bin/new-gem my-library
+SpinFake.seed!(42)
+SpinFake.email
 ```
 
-`bin/new-gem` creates a clean sibling directory (`../spin-slug`) without touching this template checkout, copying `.git`, or inheriting credentials.
+## Features
 
-### Option B: GitHub "Use this template"
+- **Identical across runtimes:** backed by a pure-Ruby Xoshiro128++ PRNG (`SpinFake::Rng`) so the same `seed:` produces byte-for-byte identical outputs on CRuby and native Spinel binaries.
+- **No YAML or I/O at boot:** all wordlists are compact, frozen Ruby arrays compiled into the binary.
+- **Safe test addresses:** emails and URLs use RFC 2606 reserved domains (`example.com`, `example.org`, `example.test`), and `ipv4` uses RFC 5737 test prefixes (`192.0.2.x`, `198.51.100.x`, `203.0.113.x`).
+- **Generators:** person (`first_name`, `last_name`, `name`, `username`), internet (`domain`, `email`, `url`, `slug`, `ipv4`), text (`word`, `words`, `sentence`, `paragraph`), identifiers (`uuid`, `hex`, `alphanumeric`), numbers/collections (`integer`, `float`, `boolean`, `sample`), and dates/times (`date`, `time`).
+- **Uniqueness guard:** `unique(key, max_retries: 100) { ... }` tracks seen values per key and raises `SpinFake::UniqueRetryLimitError` when exhausted (`clear_unique!` resets it). Pairs cleanly with `spin-mill` without shared global state.
 
-After creating your repository from this template and cloning it locally, run the one-time in-place rename:
+## Scope
 
-```sh
-./bin/new-gem --in-place spin-slug
-```
+In 0.1.0: deterministic seeded `SpinFake::Generator`, module-level facade (`SpinFake.seed!`), compiled-in English/international wordlists, core generators, and `unique`.
 
-Then update the editable metadata in `spin-slug.gemspec`, `LICENSE`, and this `README.md`.
+Left out: pop-culture namespaces, multi-megabyte YAML locale bundles, and `method_missing` generator dispatch.
 
-### Verify both runtimes
-
-```sh
-./bin/verify
-```
-
-To emit a machine-readable compatibility report (including gem version, source digest, compiler repository and full revision, target, platform, adapter, entry points, commands, separated `compile`/`load`/`behavior`/`unsupported_or_skipped` stages, and outcome):
+## Verify
 
 ```sh
-./bin/verify --spinel-root /path/to/spinel --report build/compat-report.json
-./bin/compat-report check build/compat-report.json --compiler-repo ... --compiler-rev ...
-./bin/compat-report table build/compat-report.json
+bundle install
+./bin/verify --index
+./bin/lint
+./bin/strict
 ```
-
-`bin/verify` exits nonzero if any tool is missing, compilation fails, or CRuby and Spinel disagree:
-
-1. Checks version agreement across `spin.toml`, `lib/spin_fake/version.rb`, and `spin-fake.gemspec`.
-2. Runs `ruby -Ilib test/spin_fake_test.rb` and `spin test` against the committed `test/spin_fake_test.expected` snapshot (never silently regenerating snapshots).
-3. Validates `sig/` with `rbs -I sig validate` and builds the same test with Spinel seeded from it (`--rbs sig --strict-rbs`, C compiled with `-DSP_RBS_CHECK`), against the same snapshot.
-4. Builds and installs the `.gem` into an isolated `GEM_HOME`/`GEM_PATH`, runs `bundle install --local` with a plain `Gemfile` (`gem "spin-fake"`, no `require:` override), asserts `Bundler.require` defines the exact constant and version, and checks both require orders execute initialization exactly once, and checks the installed gem ships `sig/spin_fake.rbs`.
-5. Scaffolds an independent sibling Spinel app (`spin new consumer && spin add spin-fake --path ...`), tests each literal `require` spelling via `spin run`, and compares stdout and exit status against the installed CRuby gem.
-
-### Lint
-
-`bin/lint` checks the code with the shared rules of [spin-lint](https://github.com/rubyspins/spin-lint), and `bin/lint -a` fixes what it safely can.
-
-### Strict mode
-
-`bin/strict` checks the files that say `# strict: true`: nothing in them may fall back to dynamic execution unless `sig/` declares it or a comment gives the reason. It needs Spinel on `PATH`. The [rules](https://github.com/rubyspins/spin-lint#strict-mode) are in spin-lint. To leave strict mode out, remove the comments.
-
-## Package layout (one implementation)
-
-| File | Responsibility |
-| --- | --- |
-| `lib/spin_fake.rb` | Canonical `SpinFake` implementation |
-| `lib/spin_fake/version.rb` | The version alone, so Bundler can read the gemspec before dependencies are installed |
-| `lib/spin-fake.rb` | `require_relative "spin_fake"` for plain `Bundler.require` |
-| `spin-fake.rb` | `require_relative "lib/spin_fake"` for `spin` package default `require "spin-fake"` |
-| `spin_fake.rb` | `require_relative "lib/spin_fake"` for explicit native `require "spin_fake"` |
-| `spin.toml` | Spinel package manifest (`[package]` name and version) |
-| `sig/spin_fake.rbs` | Handwritten RBS signatures for the public API, shipped in the gem |
-| `spin-fake.gemspec` | RubyGems package specification (works before first git commit) |
-| `test/spin_fake_test.rb` | Pure Spinel-compilable parity test (CRuby-only tooling stays in `bin/verify`) |
-
-For single-word gem names without hyphens (for example `mylib`), `bin/new-gem` omits the redundant hyphenated forwarding files automatically.
-
-## Type signatures (RBS)
-
-Every gem made from this template ships handwritten RBS signatures for its public API in `sig/spin_fake.rbs` (`bin/new-gem` renames it with the gem). Editors and type checkers that read RBS pick them up from the installed gem, and `bin/verify` needs the `rbs` gem (`gem install rbs`) to validate them.
-
-Spinel can take them too, with `--rbs`. It trusts a signature and emits native code from it, so a wrong signature is a wrong native program. Build with `--strict-rbs`: it refuses a build where the code contradicts a signature or silently drops one, which a plain `--rbs` build ignores. `-DSP_RBS_CHECK` in the C flags also aborts when a value reaches a signed slot with another type at run time. `bin/verify` builds the parity test that way:
-
-```sh
-spinel --strict-require --rbs sig --strict-rbs --cc="cc -DSP_RBS_CHECK" -I lib test/spin_fake_test.rb -o build/test/spin_fake_test_rbs
-```
-
-Conventions, from the Ruby Spins gems that adopted RBS:
-
-- Write the signature from the code, and change both together. Keep the run-time checks in the code: a signed build still passes nil and values whose type is known only at run time.
-- In Spinel, `untyped` (and a union such as `:a | :b`) pins a slot to a boxed value. An interface (`_Database`) or a generic method (`[T]`) is left to Spinel's own inference. Describe a dependency without signatures by an interface of the methods you call.
-- Where `--strict-rbs` refuses a value that comes out of an untyped source (a database row, a header), convert it at the source (`.to_i`) when the value stays the same, or declare the slot `untyped`.
-- `spinel_rbs_extract sig` prints the seed each signature becomes.
-
-## Compatibility & tested revisions
-
-Report only verified combinations here. Distinguish upstream `matz/spinel` releases from fork builds.
-
-| Runtime | Revision / tag | OS & arch | Compiler | Verified checks |
-| --- | --- | --- | --- | --- |
-| CRuby | `4.0.10` (`a704b7cd95`) | macOS arm64 | — | Direct test, isolated gem install, `Bundler.require`, dual-order load |
-| Spinel (fork pin) | `2026.11.29+5440` (`2cee0d012074`) | macOS arm64 | Apple clang 17.0.0 | `spin test`, sibling `--path` and `--git` consumer apps |
-| Spinel (upstream release) | `2026.12.22.1` (`955e161b4b8b`) | Linux amd64, macOS arm64 | System `cc` | Configured in `.spinel-version` (verified in CI) |
-
-### Upstream Spinel references (pinned to `2026.12.22.1`)
-
-- [Library workflow (`docs/spin.md`)](https://github.com/matz/spinel/blob/955e161b4b8b7ddd0b366c81505caae6a6588631/docs/spin.md#starting-a-library)
-- [Limitations (`docs/limitations.md`)](https://github.com/matz/spinel/blob/955e161b4b8b7ddd0b366c81505caae6a6588631/docs/limitations.md)
-- [`require` resolution (`docs/require.md`)](https://github.com/matz/spinel/blob/955e161b4b8b7ddd0b366c81505caae6a6588631/docs/require.md)
-- [Upstream contribution guidance (`CONTRIBUTING.md`)](https://github.com/matz/spinel/blob/955e161b4b8b7ddd0b366c81505caae6a6588631/CONTRIBUTING.md)
-
-### Known gaps
-
-- `spin` resolves package root requires relative to the package root, while RubyGems/Bundler resolves from `lib/`. Keeping the thin root and `lib/` forwarding files bridges both worlds with one implementation.
-- Dynamic `require` expressions and runtime `$LOAD_PATH` mutations are unsupported under Spinel AOT (`--strict-require` / `spin build`); keep every `require` literal.
-- Publishing to `spin-index` stays manual.
-
-## Releasing
-
-Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: it pushes the gem to RubyGems and creates the GitHub release from `CHANGELOG.md`, so the two never drift.
-
-Before the first release:
-
-1. Add a [pending trusted publisher](https://rubygems.org/profile/oidc/pending_trusted_publishers) for the gem: this repository, workflow `release.yml`, no environment.
-2. Set the repository variable `RUBYGEMS_OWNER` to the account ID that page shows: `gh variable set RUBYGEMS_OWNER --body ID`. RubyGems refuses to create a gem without it.
-3. Set the repository's topics on GitHub, so people can find it: `ruby`, `spinel` and two or three words for what the gem does, for example `gh repo edit --add-topic ruby,spinel,cache`.
 
 ## License
 
