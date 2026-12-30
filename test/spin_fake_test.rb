@@ -63,9 +63,42 @@ puts "unique_err=#{exhausted}"
 fake.clear_unique!(:letter)
 puts "unique_after_clear=#{pool.include?(fake.unique(:letter) { fake.sample(pool) })}"
 
-# Module-level seeded facade
+# Module-level seeded facade (exercises all module delegates)
 SpinFake.seed!(42)
 puts "mod_email=#{SpinFake.email}"
 puts "mod_uuid=#{SpinFake.uuid}"
+puts "mod_all=#{[
+  SpinFake.first_name, SpinFake.last_name, SpinFake.name, SpinFake.username,
+  SpinFake.domain, SpinFake.slug, SpinFake.url, SpinFake.ipv4,
+  SpinFake.word, SpinFake.words(2).join("/"), SpinFake.sentence(words: 3), SpinFake.paragraph(sentences: 1),
+  SpinFake.hex(6), SpinFake.alphanumeric(6), SpinFake.integer(1..10), SpinFake.float(0.0..1.0, decimals: 2),
+  SpinFake.boolean, SpinFake.sample(%w[x y]),
+  SpinFake.date(from: Date.new(2025, 1, 1), to: Date.new(2025, 1, 10)),
+  SpinFake.time(from: Time.utc(2025, 1, 1), to: Time.utc(2025, 1, 2)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+  SpinFake.unique(:mod_k) { "v1" }
+].join("|")}"
+SpinFake.clear_unique!(:mod_k)
 SpinFake.seed!(42)
 puts "mod_replay=#{SpinFake.email}"
+
+# Negative seed, zero seed, and >32-bit integer range
+neg = SpinFake.new(seed: -42)
+zero = SpinFake.new(seed: 0)
+puts "neg_seed=#{neg.seed}:#{neg.integer(0..10_000_000_000)}"
+puts "zero_seed=#{zero.seed}:#{zero.first_name}"
+
+# Argument guards
+def arg_err
+  yield
+  "missed"
+rescue ArgumentError => e
+  e.message
+end
+
+puts "err_int_range=#{arg_err { fake.integer(10..5) }}"
+puts "err_sample_empty=#{arg_err { fake.sample([]) }}"
+puts "err_date_order=#{arg_err { fake.date(from: Date.new(2026, 1, 1), to: Date.new(2025, 1, 1)) }}"
+puts "err_time_order=#{arg_err { fake.time(from: Time.utc(2026, 1, 1), to: Time.utc(2025, 1, 1)) }}"
+puts "err_unique_block=#{arg_err { fake.unique(:k) }}"
+puts "err_hex_neg=#{arg_err { fake.hex(-1) }}"
+puts "err_slug_zero=#{arg_err { fake.slug(words: 0) }}"
