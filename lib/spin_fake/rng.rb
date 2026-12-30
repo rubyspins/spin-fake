@@ -7,7 +7,8 @@ module SpinFake
   class Rng
     MASK32 = 0xffffffff
     RANGE32 = 0x1_0000_0000
-    FLOAT_DIVISOR = 4_294_967_296.0
+    MAX_BOUND = 0x4000_0000_0000_0000 # 2**62: what two outputs hold without leaving Spinel's 64-bit Integer
+    FLOAT_STEP = 1.0 / 9_007_199_254_740_992 # 2**53
 
     attr_reader :seed
 
@@ -37,6 +38,7 @@ module SpinFake
 
     def next_int(bound)
       raise ArgumentError, "bound must be a positive Integer" unless bound.is_a?(Integer) && bound > 0
+      raise ArgumentError, "bound must not be over 2**62" if bound > MAX_BOUND
       return 0 if bound == 1
       return next_large_int(bound) if bound > RANGE32
 
@@ -47,7 +49,8 @@ module SpinFake
       end
     end
 
-    def next_float = next_u32 / FLOAT_DIVISOR
+    # From 0.0 up to, not including, 1.0, with all 53 bits of a Float.
+    def next_float = (((next_u32 >> 5) << 26) | (next_u32 >> 6)) * FLOAT_STEP
 
     def next_bytes(count)
       raise ArgumentError, "count must be a non-negative Integer" unless count.is_a?(Integer) && count >= 0
@@ -60,8 +63,11 @@ module SpinFake
     private
 
     def next_large_int(bound)
-      wide = ((next_u32 & 0x7fffffff) << 31) | (next_u32 & 0x7fffffff)
-      wide % bound
+      limit = (MAX_BOUND / bound) * bound
+      loop do
+        wide = ((next_u32 & 0x7fffffff) << 31) | (next_u32 & 0x7fffffff)
+        return wide % bound if wide < limit
+      end
     end
 
     def append_word_bytes(bytes, word, count)
@@ -76,7 +82,7 @@ module SpinFake
     def rotl32(value, shift) = ((value << shift) | (value >> (32 - shift))) & MASK32
 
     def seed_state(raw)
-      x = ((raw & MASK32) ^ 0x9e3779b9) & MASK32
+      x = (mix32(raw & MASK32) + ((raw >> 32) & MASK32)) & MASK32 # both halves count
       state = []
       4.times do
         x = (x + 0x9e3779b9) & MASK32
@@ -86,11 +92,14 @@ module SpinFake
       state
     end
 
+    # The mixing of SplitMix32, so that seeds next to each other have nothing in common.
     def mix32(value)
-      z = value ^ (value >> 16)
-      z = (z ^ ((z << 13) & MASK32)) & MASK32
-      z ^= (z >> 17)
-      (z ^ ((z << 5) & MASK32)) & MASK32
+      z = mul32(value ^ (value >> 16), 0x21f0aaad)
+      z = mul32(z ^ (z >> 15), 0x735a2d97)
+      z ^ (z >> 15)
     end
+
+    # The low 32 bits of a product, in halves so that it never leaves 64 bits.
+    def mul32(left, right) = (((left & 0xffff) * right) + ((((left >> 16) * right) & 0xffff) << 16)) & MASK32
   end
 end

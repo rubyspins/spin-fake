@@ -102,3 +102,24 @@ puts "err_time_order=#{arg_err { fake.time(from: Time.utc(2026, 1, 1), to: Time.
 puts "err_unique_block=#{arg_err { fake.unique(:k) }}"
 puts "err_hex_neg=#{arg_err { fake.hex(-1) }}"
 puts "err_slug_zero=#{arg_err { fake.slug(words: 0) }}"
+puts "err_int_beginless=#{arg_err { fake.integer(..5) }}"
+puts "err_int_wide=#{arg_err { fake.integer(-9_000_000_000_000_000_000..9_000_000_000_000_000_000) }}"
+puts "err_float_endless=#{arg_err { fake.float(1.0..) }}"
+
+# Seeds: each bit counts, and neighbours have nothing in common
+puts "seed_high_bits=#{SpinFake.new(seed: 1).uuid == SpinFake.new(seed: 4_294_967_297).uuid}"
+puts "seed_negative=#{SpinFake.new(seed: -1).uuid == SpinFake.new(seed: 4_294_967_295).uuid}"
+firsts = (0...4096).map { |seed| SpinFake::Rng.new(seed).next_u32 }
+ones = (0...32).map { |bit| firsts.count { |value| (value >> bit) & 1 == 1 } }
+puts "seed_bits_even=#{ones.min > 1850 && ones.max < 2250}"
+
+# Large ranges are even: about a third falls in the first third
+third = 1_152_921_504_606_846_976
+low = 3000.times.count { fake.integer(0...(3 * third)) < third }
+puts "large_even=#{low.between?(880, 1120)} float=#{fake.float(0.0..1_000_000.0)}"
+
+# What a generator returns may be changed, and leaves the wordlists alone
+changed = SpinFake.new(seed: 5).first_name
+kept = changed.dup
+changed << "!"
+puts "own_strings=#{SpinFake.new(seed: 5).first_name == kept}"

@@ -42,7 +42,8 @@ module SpinFake
   class Rng
     MASK32: Integer
     RANGE32: Integer
-    FLOAT_DIVISOR: Float
+    MAX_BOUND: Integer
+    FLOAT_STEP: Float
 
     attr_reader seed: Integer
 

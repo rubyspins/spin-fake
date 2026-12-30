@@ -101,16 +101,21 @@ module SpinFake
     def integer(range = 0..100)
       raise ArgumentError, "range must be a Range" unless range.is_a?(Range)
 
-      min = range.begin.to_i # strict: allow Range endpoints are Integer
-      max = range.end.to_i # strict: allow Range endpoints are Integer
+      raise ArgumentError, "range must have an Integer at both ends" unless range.begin.is_a?(Integer) && range.end.is_a?(Integer)
+
+      min = range.begin.to_i # strict: allow Range endpoints are checked to be Integer
+      max = range.end.to_i # strict: allow Range endpoints are checked to be Integer
       max -= 1 if range.exclude_end?
       raise ArgumentError, "range must not be empty" if max < min
+      raise ArgumentError, "range must not hold more than 2**62 numbers" if too_wide?(min, max)
 
       min + @rng.next_int(max - min + 1)
     end
 
     def float(range = 0.0..1.0, decimals: nil)
       raise ArgumentError, "range must be a Range" unless range.is_a?(Range)
+
+      raise ArgumentError, "range must have a finite number at both ends" unless finite?(range.begin) && finite?(range.end)
 
       min = range.begin.to_f # strict: allow Range endpoints are Numeric
       max = range.end.to_f # strict: allow Range endpoints are Numeric
@@ -174,7 +179,13 @@ module SpinFake
 
     private
 
-    def pick(list) = list[@rng.next_int(list.length)] || ""
+    # A copy, so that a test may change what it got.
+    def pick(list) = (list[@rng.next_int(list.length)] || "").dup
+
+    # Without a subtraction that could leave 64 bits.
+    def too_wide?(min, max) = min < 0 && max >= 0 ? max >= Rng::MAX_BOUND + min : max - min >= Rng::MAX_BOUND
+
+    def finite?(value) = value.is_a?(Integer) || (value.is_a?(Float) && value.finite?)
 
     def natural_sentence
       "#{pick(Data::ADJECTIVES).capitalize} #{pick(Data::NOUNS)} #{pick(Data::VERBS)} " \
@@ -193,7 +204,7 @@ module SpinFake
           dot = true
         end
       end
-      raise ArgumentError, "name must contain at least one letter or digit" if out.empty?
+      raise ArgumentError, "name must contain at least one ASCII letter or digit" if out.empty?
 
       out
     end
