@@ -2,34 +2,45 @@
 # strict: true
 
 require_relative "spin_fake/version"
+require_relative "spin_fake/errors"
+require_relative "spin_fake/rng"
+require_relative "spin_fake/data"
+require_relative "spin_fake/generator"
 
+# Deterministic synthetic test data (names, emails, URLs, text, UUIDs, dates) on CRuby and Spinel.
 module SpinFake
-  @init_count = (@init_count || 0) + 1
+  @default = Generator.new(seed: 1)
 
-  def self.init_count = @init_count
+  def self.new(seed: nil) = Generator.new(seed:)
 
-  # Format a trimmed label with an exclamation mark.
-  # Raises ArgumentError when the input is nil or blank.
-  def self.label(name)
-    raise ArgumentError, "name must be a non-empty String" unless name.is_a?(String)
-
-    trimmed = name.strip
-    raise ArgumentError, "name must not be blank" if trimmed.empty?
-
-    trimmed.upcase + "!"
+  def self.seed!(seed)
+    @default = Generator.new(seed:)
+    @default.seed
   end
 
-  # Join non-empty tokens with a separator while preserving Unicode characters.
-  def self.join_tags(tags, separator = " · ")
-    raise ArgumentError, "tags must be an Array" unless tags.is_a?(Array)
-
-    cleaned = []
-    tags.each do |tag|
-      next if tag.nil?
-
-      text = tag.to_s.strip # strict: allow a tag may be any object
-      cleaned << text unless text.empty?
-    end
-    cleaned.join(separator)
-  end
+  def self.default = @default
+  def self.first_name = @default.first_name
+  def self.last_name = @default.last_name
+  def self.name = @default.name
+  def self.username = @default.username
+  def self.domain = @default.domain
+  def self.email(name: nil) = @default.email(name:)
+  def self.slug(words: 2) = @default.slug(words:)
+  def self.url(path: nil) = @default.url(path:)
+  def self.ipv4 = @default.ipv4
+  def self.word = @default.word
+  def self.words(count = 3) = @default.words(count)
+  def self.sentence(words: 7) = @default.sentence(words:)
+  def self.paragraph(sentences: 3) = @default.paragraph(sentences:)
+  def self.uuid = @default.uuid
+  def self.hex(length = 16) = @default.hex(length)
+  def self.alphanumeric(length = 12) = @default.alphanumeric(length)
+  def self.integer(range = 0..100) = @default.integer(range)
+  def self.float(range = 0.0..1.0, decimals: nil) = @default.float(range, decimals:)
+  def self.boolean = @default.boolean
+  def self.sample(array) = @default.sample(array)
+  def self.date(from: Generator::DEFAULT_FROM_DATE, to: Generator::DEFAULT_TO_DATE) = @default.date(from:, to:)
+  def self.time(from: Generator::DEFAULT_FROM_TIME, to: Generator::DEFAULT_TO_TIME) = @default.time(from:, to:)
+  def self.unique(key, max_retries: 100, &) = @default.unique(key, max_retries:, &)
+  def self.clear_unique!(key = nil) = @default.clear_unique!(key)
 end
